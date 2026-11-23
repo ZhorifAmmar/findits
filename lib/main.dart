@@ -1,7 +1,27 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-// ===== main.dart =====
-void main() => runApp(const FindItsApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Supabase.initialize(
+    url: 'https://pyrbjwhiswevnzipbrkr.supabase.co',
+    publishableKey: 'sb_publishable_r4K2bIUJUYe8IuU5JEzXVg_d4YJirUW',
+  );
+
+  // TES SEMENTARA: hapus blok ini setelah koneksi terbukti berhasil
+  try {
+    final data = await supabase.from('categories').select();
+    debugPrint('Kategori: $data');
+  } catch (e) {
+    debugPrint('Error Supabase: $e');
+  }
+
+  runApp(const FindItsApp());
+}
+
+// Akses cepat ke Supabase dari file mana pun
+final supabase = Supabase.instance.client;
 
 class FindItsApp extends StatelessWidget {
   const FindItsApp({super.key});

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'providers/auth_provider.dart';
+
+// ===== main.dart =====
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -8,14 +12,6 @@ Future<void> main() async {
     url: 'https://pyrbjwhiswevnzipbrkr.supabase.co',
     publishableKey: 'sb_publishable_r4K2bIUJUYe8IuU5JEzXVg_d4YJirUW',
   );
-
-  // TES SEMENTARA: hapus blok ini setelah koneksi terbukti berhasil
-  try {
-    final data = await supabase.from('categories').select();
-    debugPrint('Kategori: $data');
-  } catch (e) {
-    debugPrint('Error Supabase: $e');
-  }
 
   runApp(const FindItsApp());
 }
@@ -28,15 +24,34 @@ class FindItsApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'FindIts',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF8E2C55),
-        useMaterial3: true,
+    // MultiProvider di atas MaterialApp supaya semua layar bisa membaca
+    // AuthProvider. Provider lain (misalnya items) nanti ditambah di sini.
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+      ],
+      child: MaterialApp(
+        title: 'FindIts',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorSchemeSeed: const Color(0xFF8E2C55),
+          useMaterial3: true,
+        ),
+        home: const AuthGate(),
       ),
-      home: const LoginScreen(),
     );
+  }
+}
+
+// Pemeriksa sesi: otomatis berganti layar saat login/logout karena
+// AuthProvider memanggil notifyListeners() dari onAuthStateChange.
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.select<AuthProvider, Session?>((a) => a.session);
+    return session != null ? const HomeScreen() : const LoginScreen();
   }
 }
 
@@ -354,12 +369,14 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _submit() {
-    if (_formKey.currentState!.validate()) {
-      // TODO minggu 12: ganti dengan supabase.auth.signInWithPassword()
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.signIn(_email.text.trim(), _password.text);
+    // Kalau berhasil, AuthGate yang memindahkan ke Beranda.
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(auth.errorMessage ?? 'Gagal masuk')),
       );
     }
   }
@@ -367,6 +384,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isLoading = context.watch<AuthProvider>().isLoading;
 
     return Scaffold(
       body: SafeArea(
@@ -436,8 +454,15 @@ class _LoginScreenState extends State<LoginScreen> {
                     width: double.infinity,
                     height: 48,
                     child: FilledButton(
-                      onPressed: _submit,
-                      child: const Text('Masuk'),
+                      // null = tombol nonaktif selama proses login
+                      onPressed: isLoading ? null : _submit,
+                      child: isLoading
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Masuk'),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -486,14 +511,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void _submit() {
-    if (_formKey.currentState!.validate()) {
-      // TODO minggu 12: supabase.auth.signUp() lalu insert ke tabel profiles
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Akun berhasil dibuat. Silakan masuk.')),
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    final auth = context.read<AuthProvider>();
+    // Diambil sebelum await agar tidak memakai context setelah async gap.
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await auth.signUp(
+      _nama.text.trim(),
+      _nrp.text.trim(),
+      _email.text.trim(),
+      _password.text,
+    );
+    if (!mounted) return;
+    if (!ok) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(auth.errorMessage ?? 'Gagal mendaftar')),
       );
-      Navigator.pop(context);
+      return;
     }
+    // Ada sesi = langsung login, AuthGate di bawah halaman ini sudah
+    // menampilkan Beranda. Tanpa sesi = konfirmasi email aktif.
+    messenger.showSnackBar(SnackBar(
+      content: Text(auth.session != null
+          ? 'Akun berhasil dibuat. Selamat datang!'
+          : 'Akun dibuat. Cek email untuk konfirmasi, lalu masuk.'),
+    ));
+    Navigator.pop(context);
   }
 
   InputDecoration _dec(String label, IconData icon) => InputDecoration(
@@ -507,6 +550,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isLoading = context.watch<AuthProvider>().isLoading;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Daftar Akun')),
       body: SafeArea(
@@ -575,8 +620,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   width: double.infinity,
                   height: 48,
                   child: FilledButton(
-                    onPressed: _submit,
-                    child: const Text('Daftar'),
+                    onPressed: isLoading ? null : _submit,
+                    child: isLoading
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Daftar'),
                   ),
                 ),
               ],
@@ -631,10 +682,13 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             tooltip: 'Keluar',
             icon: const Icon(Icons.logout),
-            onPressed: () => Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const LoginScreen()),
-            ),
+            // AuthGate otomatis kembali ke LoginScreen setelah sesi hilang.
+            onPressed: () async {
+              final auth = context.read<AuthProvider>();
+              if (!await auth.signOut() && mounted) {
+                _snack(auth.errorMessage ?? 'Gagal keluar');
+              }
+            },
           ),
         ],
       ),

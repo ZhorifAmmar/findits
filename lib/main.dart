@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'models/item.dart';
 import 'providers/auth_provider.dart';
+import 'providers/item_provider.dart';
+import 'screens/item_detail_screen.dart';
+import 'screens/report_form_screen.dart';
 
 // ===== main.dart =====
 Future<void> main() async {
@@ -29,6 +33,7 @@ class FindItsApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => ItemProvider()),
       ],
       child: MaterialApp(
         title: 'FindIts',
@@ -53,48 +58,6 @@ class AuthGate extends StatelessWidget {
     final session = context.select<AuthProvider, Session?>((a) => a.session);
     return session != null ? const HomeScreen() : const LoginScreen();
   }
-}
-
-// ===== models/item.dart =====
-enum ItemType { hilang, temuan }
-
-enum ItemStatus { dilaporkan, ditemukan, dalamVerifikasi, diserahkan }
-
-extension ItemStatusLabel on ItemStatus {
-  String get label {
-    switch (this) {
-      case ItemStatus.dilaporkan:
-        return 'Dilaporkan';
-      case ItemStatus.ditemukan:
-        return 'Ditemukan';
-      case ItemStatus.dalamVerifikasi:
-        return 'Dalam Verifikasi';
-      case ItemStatus.diserahkan:
-        return 'Diserahkan';
-    }
-  }
-}
-
-class Item {
-  final String id;
-  final ItemType tipe;
-  final String judul;
-  final String deskripsi;
-  final String kategori;
-  final String lokasi;
-  final DateTime waktu;
-  final ItemStatus status;
-
-  const Item({
-    required this.id,
-    required this.tipe,
-    required this.judul,
-    required this.deskripsi,
-    required this.kategori,
-    required this.lokasi,
-    required this.waktu,
-    required this.status,
-  });
 }
 
 const List<String> kategoriList = [
@@ -670,6 +633,20 @@ class _HomeScreenState extends State<HomeScreen> {
       ..showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  // Buka Form Laporan (push). Setelah tersimpan, Form melakukan pop dengan
+  // membawa item baru, lalu Detail Barang dibuka untuk item tersebut.
+  Future<void> _bukaFormLaporan() async {
+    final baru = await Navigator.push<Item>(
+      context,
+      MaterialPageRoute(builder: (_) => const ReportFormScreen()),
+    );
+    if (baru == null || !mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ItemDetailScreen(itemId: baru.id)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = _filtered;
@@ -693,7 +670,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _snack('Form laporan dikerjakan di minggu 12'),
+        onPressed: _bukaFormLaporan,
         icon: const Icon(Icons.add),
         label: const Text('Lapor'),
       ),

@@ -1,30 +1,33 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+// Tes unit untuk model Item. Tes bawaan template (counter MyApp) diganti
+// karena aplikasi FindIts membutuhkan Supabase saat dijalankan penuh.
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:findits/main.dart';
+import 'package:findits/models/item.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('Item.fromMap membaca baris tabel items beserta relasinya', () {
+    final item = Item.fromMap({
+      'id': 'abc',
+      'tipe': 'temuan',
+      'judul': 'Kunci motor',
+      'deskripsi': 'Gantungan biru',
+      'category_id': 3,
+      'categories': {'nama': 'Kunci'},
+      'lokasi_nama': 'Parkiran',
+      'waktu_kejadian': '2026-12-01T03:00:00Z',
+      'status': 'Dalam Verifikasi',
+      'drop_point_id': 'dp1',
+      'drop_points': {'nama': 'Perpustakaan Pusat ITS'},
+    });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(item.tipe, ItemType.temuan);
+    expect(item.kategori, 'Kunci');
+    expect(item.status, ItemStatus.dalamVerifikasi);
+    expect(item.dropPointNama, 'Perpustakaan Pusat ITS');
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('Label status sama dengan nilai CHECK constraint di database', () {
+    expect(ItemStatus.values.map((s) => s.label).toList(),
+        ['Dilaporkan', 'Ditemukan', 'Dalam Verifikasi', 'Diserahkan']);
   });
 }

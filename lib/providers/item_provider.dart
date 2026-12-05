@@ -58,8 +58,8 @@ class ItemProvider extends ChangeNotifier {
   Future<void> loadOptions() async {
     if (categories.isNotEmpty && dropPoints.isNotEmpty) return;
     try {
-      final cat = await supabase.from('categories').select().order('id');
-      final dp = await supabase.from('drop_points').select().order('nama');
+      final cat = await supabase.from('categories').select().order('id', ascending: true);
+      final dp = await supabase.from('drop_points').select().order('nama', ascending: true);
       categories = cat
           .map((m) => ItemCategory(m['id'] as int, m['nama'] as String))
           .toList();
@@ -79,7 +79,7 @@ class ItemProvider extends ChangeNotifier {
         .from('status_history')
         .select()
         .eq('item_id', itemId)
-        .order('created_at');
+        .order('created_at', ascending: true);
     return rows.map(StatusEntry.fromMap).toList();
   }
 

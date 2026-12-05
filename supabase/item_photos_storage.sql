@@ -21,3 +21,12 @@ using (
   bucket_id = 'item-photos'
   and (storage.foldername(name))[1] = (select auth.uid())::text
 );
+
+-- Storage API membutuhkan izin SELECT agar remove() dapat menemukan file
+-- yang akan dihapus. Tanpa policy ini, foto lama tertinggal di bucket.
+create policy "item_photos_select_own"
+on storage.objects for select to authenticated
+using (
+  bucket_id = 'item-photos'
+  and (storage.foldername(name))[1] = (select auth.uid())::text
+);

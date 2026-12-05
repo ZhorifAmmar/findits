@@ -6,6 +6,7 @@ import 'models/item.dart';
 import 'providers/auth_provider.dart';
 import 'providers/item_provider.dart';
 import 'screens/item_detail_screen.dart';
+import 'screens/main_shell.dart';
 import 'screens/report_form_screen.dart';
 
 // ===== main.dart =====
@@ -56,7 +57,7 @@ class AuthGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = context.select<AuthProvider, Session?>((a) => a.session);
-    return session != null ? const HomeScreen() : const LoginScreen();
+    return session != null ? const MainShell() : const LoginScreen();
   }
 }
 

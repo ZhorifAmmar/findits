@@ -612,30 +612,38 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final _searchController = TextEditingController();
   String _query = '';
-  ItemType? _tipe; // null = semua
   String _kategori = 'Semua';
 
-  List<Item> get _filtered {
+  @override
+  void initState() {
+    super.initState();
+    // Muat data asli + opsi kategori sekali saat Beranda dibuka.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final p = context.read<ItemProvider>();
+      p.fetchItems();
+      p.loadOptions();
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Item> _filter(List<Item> source) {
     final q = _query.toLowerCase();
-    return dummyItems.where((i) {
+    return source.where((i) {
       final matchQuery = q.isEmpty ||
           i.judul.toLowerCase().contains(q) ||
           i.deskripsi.toLowerCase().contains(q);
-      final matchTipe = _tipe == null || i.tipe == _tipe;
       final matchKategori = _kategori == 'Semua' || i.kategori == _kategori;
-      return matchQuery && matchTipe && matchKategori;
+      return matchQuery && matchKategori;
     }).toList();
   }
 
-  void _snack(String msg) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(msg)));
-  }
-
-  // Buka Form Laporan (push). Setelah tersimpan, Form melakukan pop dengan
-  // membawa item baru, lalu Detail Barang dibuka untuk item tersebut.
   Future<void> _bukaFormLaporan() async {
     final baru = await Navigator.push<Item>(
       context,
@@ -650,103 +658,199 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final items = _filtered;
-    final kategoriOptions = ['Semua', ...kategoriList];
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('FindIts'),
-        actions: [
-          IconButton(
-            tooltip: 'Keluar',
-            icon: const Icon(Icons.logout),
-            // AuthGate otomatis kembali ke LoginScreen setelah sesi hilang.
-            onPressed: () async {
-              final auth = context.read<AuthProvider>();
-              if (!await auth.signOut() && mounted) {
-                _snack(auth.errorMessage ?? 'Gagal keluar');
-              }
-            },
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('FindIts'),
+          actions: [
+            IconButton(
+              tooltip: 'Keluar',
+              icon: const Icon(Icons.logout),
+              onPressed: () async {
+                final auth = context.read<AuthProvider>();
+                if (!await auth.signOut() && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(auth.errorMessage ?? 'Gagal keluar'),
+                    ),
+                  );
+                }
+              },
+            ),
+          ],
+          bottom: const TabBar(
+            tabs: [
+              Tab(text: 'Hilang'),
+              Tab(text: 'Temuan'),
+            ],
           ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _bukaFormLaporan,
-        icon: const Icon(Icons.add),
-        label: const Text('Lapor'),
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
-              onChanged: (v) => setState(() => _query = v),
-              decoration: InputDecoration(
-                hintText: 'Cari barang...',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(28),
-                  borderSide: BorderSide.none,
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: _bukaFormLaporan,
+          icon: const Icon(Icons.add),
+          label: const Text('Lapor'),
+        ),
+        body: Column(
+          children: [
+            // Search bar
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (v) => setState(() => _query = v),
+                decoration: InputDecoration(
+                  hintText: 'Cari barang...',
+                  prefixIcon: const Icon(Icons.search),
+                  filled: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(28),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: const Text('Semua'),
-                  selected: _tipe == null,
-                  onSelected: (_) => setState(() => _tipe = null),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Hilang'),
-                  selected: _tipe == ItemType.hilang,
-                  onSelected: (_) => setState(() => _tipe = ItemType.hilang),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Temuan'),
-                  selected: _tipe == ItemType.temuan,
-                  onSelected: (_) => setState(() => _tipe = ItemType.temuan),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(
-            height: 48,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              itemCount: kategoriOptions.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, i) {
-                final k = kategoriOptions[i];
-                return FilterChip(
-                  label: Text(k),
-                  selected: _kategori == k,
-                  onSelected: (_) => setState(() => _kategori = k),
+
+            // Category chips
+            Consumer<ItemProvider>(
+              builder: (context, provider, _) {
+                final options = <String>[
+                  'Semua',
+                  ...provider.categories.map((c) => c.nama),
+                ];
+                if (provider.categories.isEmpty) {
+                  options.addAll(const [
+                    'Dompet',
+                    'HP',
+                    'Kunci',
+                    'Kartu',
+                    'Tas',
+                    'Laptop',
+                    'Lainnya',
+                  ]);
+                }
+                return SizedBox(
+                  height: 48,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    itemCount: options.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (_, i) {
+                      final k = options[i];
+                      return FilterChip(
+                        label: Text(k),
+                        selected: _kategori == k,
+                        onSelected: (_) => setState(() => _kategori = k),
+                      );
+                    },
+                  ),
                 );
               },
             ),
-          ),
-          Expanded(
-            child: items.isEmpty
-                ? const Center(child: Text('Tidak ada laporan yang cocok'))
-                : ListView.builder(
-                    padding: const EdgeInsets.only(bottom: 88),
-                    itemCount: items.length,
-                    itemBuilder: (_, i) => ItemCard(
-                      item: items[i],
-                      onTap: () =>
-                          _snack('Detail Barang dikerjakan di minggu 12-13'),
-                    ),
-                  ),
-          ),
-        ],
+
+            // Tab views: Hilang / Temuan
+            Expanded(
+              child: Consumer<ItemProvider>(
+                builder: (context, provider, _) {
+                  if (provider.isLoading && provider.items.isEmpty) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+
+                  if (provider.errorMessage != null &&
+                      provider.items.isEmpty) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.error_outline, size: 48),
+                            const SizedBox(height: 12),
+                            Text(
+                              provider.errorMessage!,
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: () => provider.fetchItems(),
+                              child: const Text('Coba lagi'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+
+                  return TabBarView(
+                    children: [
+                      _ItemList(
+                        items: _filter(
+                          provider.items
+                              .where((i) => i.tipe == ItemType.hilang)
+                              .toList(),
+                        ),
+                        onRefresh: provider.fetchItems,
+                      ),
+                      _ItemList(
+                        items: _filter(
+                          provider.items
+                              .where((i) => i.tipe == ItemType.temuan)
+                              .toList(),
+                        ),
+                        onRefresh: provider.fetchItems,
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Daftar barang dengan pull-to-refresh dan navigasi ke Detail.
+class _ItemList extends StatelessWidget {
+  final List<Item> items;
+  final Future<void> Function() onRefresh;
+
+  const _ItemList({required this.items, required this.onRefresh});
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: onRefresh,
+        child: ListView(
+          children: const [
+            SizedBox(height: 120),
+            Center(child: Text('Tidak ada laporan yang cocok')),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView.builder(
+        padding: const EdgeInsets.only(bottom: 88),
+        itemCount: items.length,
+        itemBuilder: (_, i) {
+          final item = items[i];
+          return ItemCard(
+            item: item,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ItemDetailScreen(itemId: item.id),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../main.dart'; // HomeScreen
+import 'home_screen.dart';
+import 'notifications_screen.dart';
 import 'drop_point_map_screen.dart';
 import 'profile_screen.dart';
 
@@ -22,7 +23,7 @@ class _MainShellState extends State<MainShell> {
     return Scaffold(
       // Bukan IndexedStack: Profil dibangun ulang saat dibuka, sehingga
       // laporan yang baru dibuat di Beranda langsung muncul.
-      body: const [HomeScreen(), DropPointMapScreen(), ProfileScreen()][_tab],
+      body: const [HomeScreen(), DropPointMapScreen(), NotificationsScreen(), ProfileScreen()][_tab],
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
@@ -32,6 +33,10 @@ class _MainShellState extends State<MainShell> {
             label: 'Beranda',
           ),
           NavigationDestination(icon: Icon(Icons.map_outlined), label: 'Peta'),
+          NavigationDestination(
+            icon: Icon(Icons.notifications_outlined),
+            label: 'Notifikasi',
+          ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
             label: 'Profil',

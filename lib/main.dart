@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'providers/auth_provider.dart';
 import 'providers/item_provider.dart';
+import 'screens/admin_shell.dart';
 import 'screens/main_shell.dart';
 import 'screens/login_screen.dart';
 import 'theme/theme.dart';
@@ -53,8 +54,12 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final session = context.select<AuthProvider, Session?>((a) => a.session);
-    return session != null ? const MainShell() : const LoginScreen();
+    final auth = context.watch<AuthProvider>();
+    if (auth.session == null) return const LoginScreen();
+    if (!auth.roleLoaded) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    return auth.isAdmin ? const AdminShell() : const MainShell();
   }
 }
 

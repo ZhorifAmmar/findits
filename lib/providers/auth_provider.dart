@@ -6,8 +6,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../main.dart'; // variabel global `supabase`
 
 // ===== providers/auth_provider.dart =====
-// Menyimpan status login dan menjadi satu-satunya tempat yang memanggil
-// Supabase Auth. Layar cukup membaca state ini lewat Provider.
+// Menyimpan status login dan peran (role) pengguna, dan menjadi satu-satunya
+// tempat yang memanggil Supabase Auth. Layar cukup membaca state ini lewat
+// Provider.
 class AuthProvider extends ChangeNotifier {
   // Sesi awal diambil dari penyimpanan lokal (dipulihkan otomatis oleh
   // supabase_flutter), jadi pengguna tetap login setelah aplikasi dibuka lagi.
@@ -15,13 +16,31 @@ class AuthProvider extends ChangeNotifier {
   bool isLoading = false;
   String? errorMessage;
 
+  // Peran dibaca dari kolom profiles.role: 'user' atau 'admin'.
+  // roleLoaded = false selama peran masih diambil, supaya AuthGate tidak
+  // sempat menampilkan layar yang salah.
+  String role = 'user';
+  bool roleLoaded = false;
+  bool get isAdmin => role == 'admin';
+
   late final StreamSubscription<AuthState> _authSub;
 
   AuthProvider() {
+    if (session != null) _muatRole();
+
     // Setiap login, logout, atau refresh token, perbarui state lalu
     // beri tahu widget yang mendengarkan (misalnya AuthGate).
     _authSub = supabase.auth.onAuthStateChange.listen((data) {
-      session = data.session;
+      final baru = data.session;
+      final penggunaBerganti = baru?.user.id != session?.user.id;
+      session = baru;
+      if (baru == null) {
+        role = 'user';
+        roleLoaded = false;
+      } else if (penggunaBerganti) {
+        roleLoaded = false;
+        _muatRole();
+      }
       notifyListeners();
     });
   }
@@ -43,6 +62,7 @@ class AuthProvider extends ChangeNotifier {
           u.userMetadata?['nama'] as String? ?? '',
           u.userMetadata?['nrp'] as String? ?? '',
         );
+        await _muatRole();
       }
     });
   }
@@ -67,6 +87,25 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<bool> signOut() => _jalankan(() => supabase.auth.signOut());
+
+  // Ambil kolom role dari profiles milik pengguna yang sedang login.
+  // Jika baris belum ada atau gagal dibaca, anggap 'user' (paling aman).
+  Future<void> _muatRole() async {
+    final uid = supabase.auth.currentUser?.id ?? session?.user.id;
+    if (uid == null) return;
+    try {
+      final row = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', uid)
+          .maybeSingle();
+      role = (row?['role'] as String?) ?? 'user';
+    } catch (_) {
+      role = 'user';
+    }
+    roleLoaded = true;
+    notifyListeners();
+  }
 
   // Insert baris profiles. ignoreDuplicates = "ON CONFLICT DO NOTHING",
   // jadi aman dipanggil berkali-kali dan hanya butuh policy insert.
